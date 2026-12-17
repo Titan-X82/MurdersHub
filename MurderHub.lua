@@ -1,10 +1,8 @@
--- MurderHub v2: локальная тестовая консоль + утилиты для Roblox Studio / тестовых серверов
--- Ключевые слова Luau: русская локаль (если/то/иначе/конец/и/или/не/ноль/истина/ложь)
--- Имена переменных: кириллица. Английские ключевые слова (local/function/return) — как в Luau.
+-- MurderHub v2.1: English keywords, Cyrillic identifiers, executor/Studio safe
+-- Исправляет: rdjKMNqayLOVV:1: attempt to call a nil value (русские ключевые слова в не-русской локали)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -12,59 +10,53 @@ local игрок = Players.LocalPlayer
 local playerGui = игрок:WaitForChild("PlayerGui")
 
 local существующая = playerGui:FindFirstChild("MurderHub")
-если существующая то существующая:Destroy() конец
+if существующая then существующая:Destroy() end
 
--- ============================================================
--- 0. ХРАНИЛИЩЕ СОСТОЯНИЯ (автосохранение)
--- ============================================================
 local настройки = {
     невидимка = false,
     прицел = false,
     эмоция = "нет",
     флингЦель = nil,
     автоФлинг = false,
-    режимПоиска = "en", -- "en" | "ru"
+    режимПоиска = "en",
 }
 
 local function получитьСтрокуСохранения()
     local части = {}
     for ключ, значение in pairs(настройки) do
-        если тип(значение) == "boolean" то
-            table.insert(части, ключ .. "=" .. (значение и "1" или "0"))
-        иначе
+        if type(значение) == "boolean" then
+            table.insert(части, ключ .. "=" .. (значение and "1" or "0"))
+        else
             table.insert(части, ключ .. "=" .. tostring(значение))
-        конец
-    конец
+        end
+    end
     return table.concat(части, ";")
 end
 
 local function сохранить()
-    если plugin and plugin.SetSetting то
-        pcall(function() plugin:SetSetting("MurderHub", получитьСтрокуСохранения()) конец)
+    if plugin and plugin.SetSetting then
+        pcall(function() plugin:SetSetting("MurderHub", получитьСтрокуСохранения()) end)
     end
 end
 
 local function загрузить()
-    если plugin and plugin.GetSetting то
-        local ок, строка = pcall(function() return plugin:GetSetting("MurderHub") конец)
-        если ок and type(строка) == "string" and строка ~= "" то
+    if plugin and plugin.GetSetting then
+        local ок, строка = pcall(function() return plugin:GetSetting("MurderHub") end)
+        if ок and type(строка) == "string" and строка ~= "" then
             for пара in строка:gmatch("[^;]+") do
                 local ключ, значение = пара:match("^(.-)=(.*)$")
-                если ключ and значение then
-                    если значение == "1" then настройки[ключ] = true
+                if ключ and значение then
+                    if значение == "1" then настройки[ключ] = true
                     elseif значение == "0" then настройки[ключ] = false
-                    else настройки[ключ] = значение конец
-                конец
-            конец
-        конец
-    конец
+                    else настройки[ключ] = значение end
+                end
+            end
+        end
+    end
 end
 
 загрузить()
 
--- ============================================================
--- 1. КОРНЕВОЙ GUI
--- ============================================================
 local screenGui = Instance.new("ScreenGui")
 screenGui.Name = "MurderHub"
 screenGui.ResetOnSpawn = false
@@ -96,9 +88,6 @@ local заглавие = Instance.new("TextLabel")
 заглавие.TextXAlignment = Enum.TextXAlignment.Left
 заглавие.Parent = рамка
 
--- ============================================================
--- 2. ВКЛАДКИ
--- ============================================================
 local вкладки = { "Консоль", "Игроки", "Троллинг", "Настройки" }
 local кнопкиВкладок = {}
 local контейнер = Instance.new("Frame")
@@ -135,18 +124,15 @@ for i, имя in ipairs(вкладки) do
     панели[имя] = панель
 
     кнопка.Activated:Connect(function()
-        for н, п in pairs(панели) do п.Visible = (н == имя) конец
+        for н, п in pairs(панели) do п.Visible = (н == имя) end
         текущаяВкладка = имя
         for н, кн in pairs(кнопкиВкладок) do
             кн.BackgroundColor3 = (н == имя) and Color3.fromRGB(90, 74, 235) or Color3.fromRGB(50, 50, 58)
-        конец
-    конец)
+        end
+    end)
 end
 кнопкиВкладок["Консоль"].BackgroundColor3 = Color3.fromRGB(90, 74, 235)
 
--- ============================================================
--- 3. ВКЛАДКА "КОНСОЛЬ" (поиск функций + редактор)
--- ============================================================
 local панельКонсоли = панели["Консоль"]
 
 local строкаПоиска = Instance.new("TextBox")
@@ -157,7 +143,7 @@ local строкаПоиска = Instance.new("TextBox")
 строкаПоиска.Font = Enum.Font.Gotham
 строкаПоиска.TextSize = 13
 строкаПоиска.TextColor3 = Color3.fromRGB(220, 220, 225)
-строкаПоиска.PlaceholderText = "Поиск функций (Enter)..."
+строкаПоиска.PlaceholderText = "Поиск функций..."
 строкаПоиска.Text = ""
 строкаПоиска.Parent = панельКонсоли
 local уПоиска = Instance.new("UICorner")
@@ -253,9 +239,8 @@ local уЯзыка = Instance.new("UICorner")
     настройки.режимПоиска = (настройки.режимПоиска == "ru") and "en" or "ru"
     переключательЯзыка.Text = (настройки.режимПоиска == "ru") and "RU" or "EN"
     сохранить()
-конец)
+end)
 
--- база функций (как пример; дополняй своими)
 local базаФункций = {
     { en = "print", ru = "печать" },
     { en = "warn", ru = "предупредить" },
@@ -269,13 +254,13 @@ local базаФункций = {
 
 local function отрисоватьФункции(фильтр)
     for _, дочерний in ipairs(списокФункций:GetChildren()) do
-        если дочерний:IsA("TextButton") then дочерний:Destroy() конец
-    конец
+        if дочерний:IsA("TextButton") then дочерний:Destroy() end
+    end
     local режим = настройки.режимПоиска
     for _, функция in ipairs(базаФункций) do
         local имя = (режим == "ru") and функция.ru or функция.en
         local альт = (режим == "ru") and функция.en or функция.ru
-        если фильтр == "" или имя:lower():find(фильтр:lower(), 1, true) or альт:lower():find(фильтр:lower(), 1, true) then
+        if фильтр == "" or имя:lower():find(фильтр:lower(), 1, true) or альт:lower():find(фильтр:lower(), 1, true) then
             local кнопка = Instance.new("TextButton")
             кнопка.Size = UDim2.new(1, -8, 0, 24)
             кнопка.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
@@ -288,47 +273,44 @@ local function отрисоватьФункции(фильтр)
             кнопка.Parent = списокФункций
             кнопка.Activated:Connect(function()
                 редактор.Text = редактор.Text .. "\n" .. имя .. "()"
-            конец)
-        конец
-    конец
+            end)
+        end
+    end
     списокФункций.CanvasSize = UDim2.new(0, 0, 0, разметкаФункций.AbsoluteContentSize.Y + 4)
-конец
+end
 
 отрисоватьФункции("")
 
 строкаПоиска.FocusLost:Connect(function(вводEnter)
-    если вводEnter then
+    if вводEnter then
         отрисоватьФункции(строкаПоиска.Text)
-    конец
-конец)
+    end
+end)
 
 кнопкаОчистка.Activated:Connect(function()
     редактор.Text = ""
-конец)
+end)
 
 кнопкаЗапуск.Activated:Connect(function()
     local исходник = редактор.Text
-    если исходник == "" then return конец
-    если not loadstring then
+    if исходник == "" then return end
+    if not loadstring then
         warn("loadstring недоступна")
         return
-    конец
+    end
     local чанк, ошибкаКомпиляции = loadstring(исходник)
-    если not чанк then
+    if not чанк then
         warn("Ошибка компиляции: " .. tostring(ошибкаКомпиляции))
         return
-    конец
+    end
     local ок, ошибкаВыполнения = xpcall(чанк, function(ошибка)
         return debug.traceback(tostring(ошибка))
-    конец)
-    если not ок then
+    end)
+    if not ок then
         warn("Ошибка выполнения: " .. tostring(ошибкаВыполнения))
-    конец
-конец)
+    end
+end)
 
--- ============================================================
--- 4. ОБЩИЙ ХЕЛПЕР: СПИСОК ИГРОКОВ + АВТООБНОВЛЕНИЕ
--- ============================================================
 local function создатьСписокИгроков(родитель, позиция, размер, интервалОбновления, наКлик)
     local контейнерСписка = Instance.new("Frame")
     контейнерСписка.Size = размер
@@ -354,10 +336,10 @@ local function создатьСписокИгроков(родитель, поз
 
     local function обновить()
         for _, дочерний in ipairs(скролл:GetChildren()) do
-            если дочерний:IsA("TextButton") then дочерний:Destroy() конец
-        конец
+            if дочерний:IsA("TextButton") then дочерний:Destroy() end
+        end
         for _, цель in ipairs(Players:GetPlayers()) do
-            если цель ~= игрок then
+            if цель ~= игрок then
                 local кнопка = Instance.new("TextButton")
                 кнопка.Size = UDim2.new(1, -4, 0, 24)
                 кнопка.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
@@ -370,27 +352,24 @@ local function создатьСписокИгроков(родитель, поз
                 кнопка.Parent = скролл
                 кнопка.Activated:Connect(function()
                     наКлик(цель)
-                конец)
-            конец
-        конец
+                end)
+            end
+        end
         скролл.CanvasSize = UDim2.new(0, 0, 0, разметка.AbsoluteContentSize.Y + 4)
-    конец
+    end
 
     обновить()
-    local соединение = task.spawn(function()
+    task.spawn(function()
         while контейнерСписка.Parent do
             task.wait(интервалОбновления)
-            если not контейнерСписка.Parent then break конец
+            if not контейнерСписка.Parent then break end
             обновить()
-        конец
-    конец)
+        end
+    end)
 
-    return { контейнер = контейнерСписка, обновить = обновить, соединение = соединение }
-конец
+    return { контейнер = контейнерСписка, обновить = обновить }
+end
 
--- ============================================================
--- 5. ВКЛАДКА "ИГРОКИ" — ТП
--- ============================================================
 local панельИгроков = панели["Игроки"]
 local подписьИгроков = Instance.new("TextLabel")
 подписьИгроков.Size = UDim2.new(1, 0, 0, 22)
@@ -404,18 +383,15 @@ local подписьИгроков = Instance.new("TextLabel")
 
 local function телепортК(цель)
     local персонаж = игрок.Character
-    если not персонаж then return конец
+    if not персонаж then return end
     local корень = персонаж:FindFirstChild("HumanoidRootPart")
     local цельКорень = цель.Character and цель.Character:FindFirstChild("HumanoidRootPart")
-    если not корень or not цельКорень then return конец
+    if not корень or not цельКорень then return end
     корень.CFrame = цельКорень.CFrame + Vector3.new(0, 3, 0)
-конец
+end
 
 создатьСписокИгроков(панельИгроков, UDim2.fromOffset(0, 26), UDim2.new(1, 0, 1, -26), 300, телепортК)
 
--- ============================================================
--- 6. ВКЛАДКА "ТРОЛЛИНГ" — флинг, эмоции, невидимка
--- ============================================================
 local панельТроллинга = панели["Троллинг"]
 
 local подписьТроллинга = Instance.new("TextLabel")
@@ -431,34 +407,20 @@ local подписьТроллинга = Instance.new("TextLabel")
 local выбраннаяЦель = nil
 local активныйФлинг = false
 
-local function флингЦели(цель)
-    если not цель или not цель.Character then return конец
-    local корень = цель.Character:FindFirstChild("HumanoidRootPart")
-    local голова = цель.Character:FindFirstChild("Head")
-    если not корень or not голова then return конец
-    local атака = Instance.new("BodyAngularVelocity")
-    атака.AngularVelocity = Vector3.new(math.random(-5000, 5000), math.random(-5000, 5000), math.random(-5000, 5000))
-    атака.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
-    атака.Parent = корень
-    task.delay(0.5, function()
-        если атака and атака.Parent then атака:Destroy() конец
-    конец)
-конец
-
 local function запуститьАвтоФлинг(цель)
     активныйФлинг = true
     task.spawn(function()
         while активныйФлинг and цель and цель.Parent and цель.Character do
             local корень = цель.Character:FindFirstChild("HumanoidRootPart")
-            если корень then
+            if корень then
                 корень.CFrame = корень.CFrame * CFrame.Angles(math.random() * 6, math.random() * 6, math.random() * 6)
                 корень.Velocity = Vector3.new(math.random(-300, 300), math.random(-50, 300), math.random(-300, 300))
-            конец
+            end
             task.wait(0.1)
-        конец
+        end
         активныйФлинг = false
-    конец)
-конец
+    end)
+end
 
 local function наКликФлинг(цель)
     выбраннаяЦель = цель
@@ -466,7 +428,7 @@ local function наКликФлинг(цель)
     настройки.автоФлинг = true
     сохранить()
     запуститьАвтоФлинг(цель)
-конец
+end
 
 создатьСписокИгроков(панельТроллинга, UDim2.fromOffset(0, 26), UDim2.new(0.48, 0, 0.45, 0), 180, наКликФлинг)
 
@@ -488,9 +450,8 @@ local уСтоп = Instance.new("UICorner")
     активныйФлинг = false
     настройки.автоФлинг = false
     сохранить()
-конец)
+end)
 
--- Эмоции
 local подписьЭмоций = Instance.new("TextLabel")
 подписьЭмоций.Size = UDim2.new(0.5, 0, 0, 22)
 подписьЭмоций.Position = UDim2.new(0.5, 4, 0, 60)
@@ -529,20 +490,20 @@ local эмоции = {
 
 local function проигратьЭмоцию(цель, название)
     local персонаж = цель.Character
-    если not персонаж then return конец
+    if not персонаж then return end
     local гуманоид = персонаж:FindFirstChildOfClass("Humanoid")
-    если not гуманоид then return конец
-    для _, э in ipairs(эмоции) do
-        если э.имя == название then
+    if not гуманоид then return end
+    for _, э in ipairs(эмоции) do
+        if э.имя == название then
             local анимация = Instance.new("Animation")
             анимация.AnimationId = э.id
             local трек = гуманоид:LoadAnimation(анимация)
             трек:Play()
-            task.delay(3, function() если трек then трек:Stop() конец конец)
+            task.delay(3, function() if трек then трек:Stop() end end)
             break
-        конец
-    конец
-конец
+        end
+    end
+end
 
 for _, э in ipairs(эмоции) do
     local кнопка = Instance.new("TextButton")
@@ -558,14 +519,13 @@ for _, э in ipairs(эмоции) do
     кнопка.Activated:Connect(function()
         настройки.эмоция = э.имя
         сохранить()
-        если выбраннаяЦель and выбраннаяЦель.Character then
+        if выбраннаяЦель and выбраннаяЦель.Character then
             проигратьЭмоцию(выбраннаяЦель, э.имя)
         end
-    конец)
-конец
+    end)
+end
 списокЭмоций.CanvasSize = UDim2.new(0, 0, 0, разметкаЭмоций.AbsoluteContentSize.Y + 4)
 
--- Невидимость
 local кнопкаНевидимка = Instance.new("TextButton")
 кнопкаНевидимка.Size = UDim2.fromOffset(140, 26)
 кнопкаНевидимка.Position = UDim2.new(0.5, 4, 1, -56)
@@ -584,26 +544,23 @@ local function установитьНевидимость(вкл)
     настройки.невидимка = вкл
     сохранить()
     local персонаж = игрок.Character
-    если персонаж then
+    if персонаж then
         for _, часть in ipairs(персонаж:GetDescendants()) do
-            если часть:IsA("BasePart") or часть:IsA("Decal") then
+            if часть:IsA("BasePart") or часть:IsA("Decal") then
                 часть.Transparency = вкл and 1 or 0
-            конец
-        конец
-    конец
+            end
+        end
+    end
     кнопкаНевидимка.Text = "Невидимость: " .. (вкл and "вкл" or "выкл")
-конец
+end
 
 кнопкаНевидимка.Activated:Connect(function()
     установитьНевидимость(not настройки.невидимка)
-конец)
+end)
 
--- ============================================================
--- 7. ПРИЦЕЛ (шериф) — ретикл из ассета 124717456300998, 2x размер
--- ============================================================
 local прицел = Instance.new("ImageLabel")
 прицел.Name = "SheriffCrosshair"
-прицел.Size = UDim2.fromOffset(128, 128) -- 2x от типового 64
+прицел.Size = UDim2.fromOffset(128, 128)
 прицел.AnchorPoint = Vector2.new(0.5, 0.5)
 прицел.Position = UDim2.fromScale(0.5, 0.5)
 прицел.BackgroundTransparency = 1
@@ -611,23 +568,19 @@ local прицел = Instance.new("ImageLabel")
 прицел.Visible = настройки.прицел
 прицел.Parent = screenGui
 
-local функцияОбновленияПрицела
-функцияОбновленияПрицела = RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function()
     прицел.Position = UDim2.fromScale(
         UserInputService:GetMouseLocation().X / Workspace.CurrentCamera.ViewportSize.X,
         UserInputService:GetMouseLocation().Y / Workspace.CurrentCamera.ViewportSize.Y
     )
-конец)
+end)
 
 local function переключитьПрицел(вкл)
     настройки.прицел = вкл
     прицел.Visible = вкл
     сохранить()
-конец
+end
 
--- ============================================================
--- 8. ВКЛАДКА "НАСТРОЙКИ"
--- ============================================================
 local панельНастроек = панели["Настройки"]
 
 local кнопкаПрицел = Instance.new("TextButton")
@@ -647,7 +600,7 @@ local уПрицела = Instance.new("UICorner")
 кнопкаПрицел.Activated:Connect(function()
     переключитьПрицел(not настройки.прицел)
     кнопкаПрицел.Text = "Прицел шерифа: " .. (настройки.прицел and "вкл" or "выкл")
-конец)
+end)
 
 local кнопкаСохранение = Instance.new("TextButton")
 кнопкаСохранение.Size = UDim2.fromOffset(180, 28)
@@ -663,10 +616,9 @@ local уСохранения = Instance.new("UICorner")
 уСохранения.CornerRadius = UDim.new(0, 6)
 уСохранения.Parent = кнопкаСохранение
 
-кнопкаСохранение.Activated:Connect(function() сохранить() конец)
+кнопкаСохранение.Activated:Connect(function() сохранить() end)
 
--- Применить сохранённое состояние при старте
-если настройки.невидимка then установитьНевидимость(true) конец
-если настройки.прицел then переключитьПрицел(true) конец
+if настройки.невидимка then установитьНевидимость(true) end
+if настройки.прицел then переключитьПрицел(true) end
 
-print("MurderHub v2 загружен")
+print("MurderHub v2.1 загружен")
